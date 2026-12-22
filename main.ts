@@ -416,3 +416,44 @@ await runBars({
     return orders;
   },
 });
+
+// --- Risk diagnostics (pure helpers, exported for offline checks) ---
+// These mirror the guardrail arithmetic the strategy applies inline, so a
+// reviewer can verify the caps without replaying the whole bot.
+
+export function clampWeight(weight: number, cap: number): number {
+  if (!Number.isFinite(weight) || weight <= 0) return 0;
+  if (!Number.isFinite(cap) || cap <= 0) return 0;
+  return Math.min(weight, cap);
+}
+
+export function normalizeWeights(
+  weights: readonly number[],
+  grossCap: number,
+): number[] {
+  const cleaned = weights.map((w) =>
+    Number.isFinite(w) && w > 0 ? w : 0,
+  );
+  const gross = cleaned.reduce((sum, w) => sum + w, 0);
+  if (!Number.isFinite(grossCap)) return cleaned;
+  if (gross <= 0 || grossCap <= 0) return cleaned.map(() => 0);
+  if (gross <= grossCap) return cleaned;
+  const scale = grossCap / gross;
+  return cleaned.map((w) => w * scale);
+}
+
+export function drawdownFromPeak(equity: number, peak: number): number {
+  if (!Number.isFinite(equity) || !Number.isFinite(peak)) return 0;
+  if (peak <= 0) return 0;
+  const dd = (peak - equity) / peak;
+  return dd > 0 ? dd : 0;
+}
+
+export function trailingStopBreached(
+  equity: number,
+  peak: number,
+  maxDrawdown: number,
+): boolean {
+  if (maxDrawdown <= 0) return false;
+  return drawdownFromPeak(equity, peak) >= maxDrawdown;
+}
